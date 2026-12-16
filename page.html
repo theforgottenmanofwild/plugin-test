@@ -1,0 +1,51 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plugin Test page</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: sans-serif; margin: 0; padding: 16px; line-height: 1.4; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p { margin: 0 0 12px; opacity: .75; }
+  button { font: inherit; padding: 10px 14px; margin: 0 6px 8px 0; border-radius: 10px; border: 1px solid #7B3FBF; background: transparent; color: inherit; }
+  pre { white-space: pre-wrap; word-break: break-word; border: 1px solid #8886; border-radius: 10px; padding: 10px; font-size: 12px; }
+</style>
+</head>
+<body>
+  <h1>Web page test</h1>
+  <p>This page is a file of the plugin. It has no network and can only send messages to the plugin.</p>
+  <button id="ping">Ping</button>
+  <button id="permissions">Permissions</button>
+  <button id="summary">Summary</button>
+  <button id="network">Try the network</button>
+  <pre id="out">Tap a button.</pre>
+<script>
+  "use strict";
+  var out = document.getElementById("out");
+  function show(text) { out.textContent = text + "\n\n" + out.textContent.slice(0, 2000); }
+  function on(id, fn) { document.getElementById(id).addEventListener("click", fn); }
+
+  if (!window.whatcode) {
+    out.textContent = "No bridge: open this page inside WhatCode.";
+  } else {
+    whatcode.onMessage(function (m) {
+      if (m.kind === "pong") show("Pong from " + m.plugin.id + " after " + (Date.now() - m.echo) + " ms");
+      else if (m.kind === "permissions") show(Object.keys(m.on).map(function (k) { return (m.on[k] ? "on   " : "off  ") + k; }).join("\n"));
+      else if (m.kind === "summary") show(m.text + "\nRuns: " + m.runs + "\n" + JSON.stringify(m.counts, null, 2));
+      else if (m.kind === "note") show(m.text);
+    });
+    on("ping", function () { whatcode.send({ kind: "ping", at: Date.now() }); });
+    on("permissions", function () { whatcode.send({ kind: "permissions" }); });
+    on("summary", function () { whatcode.send({ kind: "summary" }); });
+    on("network", function () {
+      fetch("https://example.com/").then(
+        function (r) { whatcode.send({ kind: "network", blocked: false, detail: "status " + r.status }); },
+        function (e) { whatcode.send({ kind: "network", blocked: true, detail: String(e) }); }
+      );
+    });
+  }
+</script>
+</body>
+</html>
