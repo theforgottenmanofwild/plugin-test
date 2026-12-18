@@ -2,6 +2,10 @@
 
 All notable changes to Plugin Test, the [WhatCode](https://github.com/theforgottenmanofwild/WhatCode) plugin that tries every permission of plugin API 1 and reports what worked.
 
+## 0.3.0 (2026-12-18)
+
+- Version bump only, with the same permissions as 0.2.0, to test that WhatCode finds a newer version from a tag and installs it by itself
+
 ## 0.2.0 (2026-12-18)
 
 Tests every permission, 29 in all, to match plugin SDK 0.2.0.
