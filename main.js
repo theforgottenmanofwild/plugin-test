@@ -6,16 +6,26 @@
 // something, such as open a file) or failed. The panel, the report screen, the status item and the key row buttons
 // all show the same numbers. Nothing here changes your files or settings unless you run a command that says it does.
 //
+// Tests that only read or refuse run on their own. Tests that change something (a file, the clipboard, a notification,
+// a commit) run only when you ask, from "Plugin Test: run the tests that change things" or "commit a test file", and
+// each of those asks you first.
+//
 // Read this file next to plugin.json: every permission there is used below, and the comments say where.
 
 "use strict";
 
 const PERMISSIONS = [
   "ui.commands", "ui.panels", "ui.webview", "ui.keys", "ui.status", "ui.theme",
-  "editor.read", "editor.edit", "editor.events", "editor.intercept", "app.override",
-  "settings.read", "settings.write", "fs.read", "fs.write", "terminal.run", "net.fetch",
+  "editor.read", "editor.edit", "editor.events", "editor.intercept", "editor.navigate", "editor.decorate", "editor.complete",
+  "app.override", "settings.read", "settings.write", "fs.read", "fs.write", "terminal.run", "net.fetch",
+  "clipboard.read", "clipboard.write", "git.read", "git.write", "secrets", "notifications.post",
   "config.snippets", "config.tasks", "config.lsp",
 ];
+
+/** The folder and the file the careful tests write in, and the note the commit test commits. */
+const PROBE_DIR = ".plugin-test-probe";
+const PROBE_FILE = PROBE_DIR + "/probe.txt";
+const NOTE_FILE = ".plugin-test-note.txt";
 
 const EVENTS = [
   "file.opened", "file.closed", "file.activated", "file.saved", "file.renamed", "text.changed", "cursor.moved",
@@ -40,11 +50,12 @@ const TONE = { pass: "success", fail: "danger", denied: "muted", wait: "accent",
 const state = {
   /** "permission|test name" -> { perm, name, status, detail } */
   results: {},
-  counts: { events: {}, saves: 0, edits: 0, commands: 0, pageMessages: 0, actions: 0 },
-  last: { save: "", edit: "", command: "", action: "", run: "" },
+  counts: { events: {}, saves: 0, edits: 0, commands: 0, completions: 0, hovers: 0, pageMessages: 0, actions: 0 },
+  last: { save: "", edit: "", command: "", hover: "", action: "", run: "" },
   subscribed: {},
   hooked: {},
   armed: null,
+  marksOn: false,
   runs: 0,
   running: false,
   widgets: { name: "", notes: "", flag: false, color: "orchid", echo: "Nothing yet.", progress: 0.35 },
@@ -118,6 +129,50 @@ async function expectRefusal(perm, name, call, codes) {
     else record(perm, name, "fail", "refused with " + r.error.code + ", not " + codes.join(" or "));
   } else {
     record(perm, name, "fail", "it was not refused");
+  }
+}
+
+/** A refusal in the shape of an answer, for a test that wants to turn a wrong answer into a failure. */
+function wrong(code, message) {
+  return { ok: false, error: { code, message } };
+}
+
+/**
+ * A call that must be turned away whatever the reason (a path outside the project, a text that is not allowed): it
+ * passes on any refusal, and is "off" when the permission is.
+ */
+async function expectBlocked(perm, name, call) {
+  let r;
+  try {
+    r = await call();
+  } catch (e) {
+    record(perm, name, "fail", "threw: " + e);
+    return;
+  }
+  if (!has(perm)) record(perm, name, "denied", "off");
+  else if (r && !r.ok) record(perm, name, "pass", "refused as it should be (" + r.error.code + ")");
+  else record(perm, name, "fail", "it was not refused");
+}
+
+/** A call for something the plugin's scope does not list: with the permission on, the answer must be permission_denied. */
+async function expectOutOfScope(perm, name, call) {
+  let r;
+  try {
+    r = await call();
+  } catch (e) {
+    record(perm, name, "fail", "threw: " + e);
+    return;
+  }
+  if (!has(perm)) record(perm, name, "denied", "off");
+  else if (r && !r.ok && r.error.code === "permission_denied") record(perm, name, "pass", "outside what plugin.json lists, so it was refused");
+  else record(perm, name, "fail", r && !r.ok ? "refused with " + r.error.code + ", not permission_denied" : "it was not refused");
+}
+
+/** Tests that change something wait for the person: they show as waiting until the careful tests have run. */
+function placeholder(perm, name, todo) {
+  const old = state.results[perm + "|" + name];
+  if (!old || (old.status === "wait" && old.detail.indexOf("run Plugin Test") === 0)) {
+    record(perm, name, has(perm) ? "wait" : "denied", has(perm) ? "run Plugin Test: " + todo : "off");
   }
 }
 
@@ -228,12 +283,14 @@ function testIntercept() {
     ["editor.intercept", "file.save hook", "file.save", state.counts.saves, "save a file"],
     ["editor.intercept", "text.edit hook", "text.edit", state.counts.edits, "paste, cut or use replace all"],
     ["app.override", "command.run hook", "command.run", state.counts.commands, "run any command"],
+    ["editor.complete", "completion.request hook", "completion.request", state.counts.completions, "type a word that starts with pt in a JavaScript or Markdown file"],
+    ["editor.complete", "hover.request hook", "hover.request", state.counts.hovers, "rest a finger on a word that starts with pt or whatcode"],
   ];
   for (const [perm, name, hook, n, todo] of rows) {
     const sub = state.hooked[hook];
     if (!sub) record(perm, name, "wait", "not registered yet");
     else if (!sub.ok) record(perm, name, sub.denied ? "denied" : "fail", sub.message);
-    else if (n > 0) record(perm, name, "pass", "asked " + n + " time" + (n === 1 ? "" : "s") + ", answered without changing anything");
+    else if (n > 0) record(perm, name, "pass", "asked " + n + " time" + (n === 1 ? "" : "s") + (perm === "editor.complete" ? ", answered when the word fit" : ", answered without changing anything"));
     else record(perm, name, "wait", "registered; " + todo + " to try it");
   }
   record("app.override", "cancel or redirect", state.armed ? "wait" : (state.results["app.override|cancel or redirect"] || { status: "wait" }).status,
@@ -303,7 +360,7 @@ async function testStorageAndConfig() {
   record("config", "get an unknown setting", !unknown.ok ? "pass" : "fail", !unknown.ok ? "refused: " + unknown.error.code : "it answered");
 }
 
-/** These permissions are used by plugin.json alone (they bring data) or have no call yet in version 1 of the API. */
+/** These permissions are used by plugin.json alone: they bring data, and there is no call for them. */
 function testDeclaredOnly() {
   const contributes = [
     ["ui.theme", "a theme", "Plugin Test Orchid is in Settings > Appearance"],
@@ -314,11 +371,315 @@ function testDeclaredOnly() {
   for (const [perm, what, where] of contributes) {
     record(perm, "brings " + what, has(perm) ? "info" : "denied", has(perm) ? "check by eye: " + where : "switched off, so " + what + " is not offered");
   }
-  const noCall = [["fs.read", "fs"], ["fs.write", "fs"], ["terminal.run", "terminal"], ["net.fetch", "net"]];
-  for (const [perm, space] of noCall) {
-    const exists = typeof whatcode[space] !== "undefined";
-    record(perm, "a call to use it", "info", exists ? "whatcode." + space + " exists now: add a test for it" : "api 1 has no whatcode." + space + "; the permission is only declared");
+}
+
+// ---- the tests that only read or are refused: they run on their own
+
+async function testNavigate() {
+  const sel = await whatcode.editor.getSelection();
+  if (sel.ok) {
+    // Where the cursor already is, so nothing moves.
+    await probe("editor.navigate", "goToLine (where the cursor already is)", () => whatcode.editor.goToLine(sel.value.line, sel.value.column),
+      () => "the cursor was put on line " + sel.value.line + ", where it was");
+  } else {
+    record("editor.navigate", "goToLine (where the cursor already is)", "wait", "needs an open file, and editor.read to know where the cursor is: " + sel.error.message);
   }
+  await expectRefusal("editor.navigate", "goToLine 0", () => whatcode.editor.goToLine(0), ["invalid_argument", "unavailable"]);
+  await expectBlocked("editor.navigate", "open a file outside the project", () => whatcode.editor.open("../outside.txt"));
+  await expectBlocked("editor.navigate", "open Git's own folder", () => whatcode.editor.open(".git/config"));
+  await expectRefusal("editor.navigate", "open a file that is not there", () => whatcode.editor.open("plugin-test-no-such-file.txt"), ["unavailable", "invalid_argument"]);
+  placeholder("editor.navigate", "save", "run the tests that change things");
+  placeholder("editor.navigate", "open the file being edited", "run the tests that change things");
+}
+
+async function testDecorate() {
+  // Draws, then takes it away at once. Plugin Test: mark up the open file leaves the marks on for you to see.
+  await probe("editor.decorate", "decorate, then undecorate", async () => {
+    const d = await whatcode.editor.decorate("pt-test", {
+      gutter: [{ line: 1, kind: "info" }],
+      notes: [{ line: 1, text: "Plugin Test", kind: "accent" }],
+    });
+    if (!d.ok) return d;
+    return whatcode.editor.undecorate("pt-test");
+  }, () => "drew a mark and a note on line 1, then took them away");
+  await expectRefusal("editor.decorate", "a key with a space", () => whatcode.editor.decorate("not allowed", {}), ["invalid_argument", "unavailable"]);
+  await expectRefusal("editor.decorate", "a note that is too long", () => whatcode.editor.decorate("pt-test", { notes: [{ line: 1, text: "x".repeat(200) }] }), ["invalid_argument", "unavailable"]);
+  await expectBlocked("editor.decorate", "a file that is not open", () => whatcode.editor.decorate("pt-test", {}, { file: 2147483000 }));
+}
+
+async function testFilesRead() {
+  const list = await probe("fs.read", "list", () => whatcode.fs.list(),
+    (v) => v.length + " things in the project's folder: " + clip(v.slice(0, 5).map((e) => e.name).join(", "), 60));
+  if (list && list.ok) {
+    // A small file without a dot in front of its name, so that a file of secrets is not picked.
+    const file = list.value.find((e) => e.type === "file" && e.size > 0 && e.size < 200000 && e.name.charAt(0) !== ".");
+    if (file) await probe("fs.read", "read", () => whatcode.fs.read(file.name), (t) => file.name + ": " + t.length + " characters");
+    else record("fs.read", "read", "wait", "no small file in the project's top folder to read");
+  } else {
+    record("fs.read", "read", list && list.ok === false && list.error.code === "permission_denied" ? "denied" : "wait", "needs an open folder of this phone");
+  }
+  await expectRefusal("fs.read", "read a file that is not there", () => whatcode.fs.read("plugin-test-no-such-file.txt"), ["unavailable"]);
+  await expectBlocked("fs.read", "read outside the project", () => whatcode.fs.read("../outside.txt"));
+  await expectBlocked("fs.read", "read Git's own folder", () => whatcode.fs.read(".git/config"));
+  await expectBlocked("fs.read", "list outside the project", () => whatcode.fs.list(".."));
+  placeholder("fs.read", "read back what was written", "run the tests that change things");
+}
+
+async function testFilesWriteRefusals() {
+  await expectBlocked("fs.write", "write outside the project", () => whatcode.fs.write("../outside.txt", "x"));
+  await expectBlocked("fs.write", "write in Git's own folder", () => whatcode.fs.write(".git/plugin-test", "x"));
+  await expectRefusal("fs.write", "write more than the limit", () => whatcode.fs.write(PROBE_DIR + "/big.txt", "x".repeat(1000000)), ["invalid_argument", "unavailable"]);
+  await expectBlocked("fs.write", "delete outside the project", () => whatcode.fs.delete("../outside.txt"));
+  for (const name of ["write", "delete a file", "delete an empty folder", "delete what is not there"]) {
+    placeholder("fs.write", name, "run the tests that change things");
+  }
+}
+
+async function testNetRefusals() {
+  await expectOutOfScope("net.fetch", "a site that is not listed", () => whatcode.net.fetch("https://plugin-test-not-listed.invalid/"));
+  await expectBlocked("net.fetch", "a plain http address", () => whatcode.net.fetch("http://example.com/"));
+  await expectBlocked("net.fetch", "an address that is not one", () => whatcode.net.fetch("not an address"));
+  placeholder("net.fetch", "GET example.com", "run the tests that change things");
+  placeholder("net.fetch", "HEAD example.com", "run the tests that change things");
+}
+
+async function testTerminalRefusals() {
+  // Every one of these is turned away before the person would be asked anything.
+  await expectOutOfScope("terminal.run", "a program that is not listed", () => whatcode.terminal.run({ program: "ls" }));
+  await expectBlocked("terminal.run", "a program with a folder in its name", () => whatcode.terminal.run({ program: "/bin/echo" }));
+  await expectBlocked("terminal.run", "a timeout that is too short", () => whatcode.terminal.run({ program: "echo", timeoutMs: 5 }));
+  await expectBlocked("terminal.run", "an argument that is not text", () => whatcode.terminal.run({ program: "echo", args: [/** @type {any} */ (1)] }));
+  await expectBlocked("terminal.run", "a folder outside the project", () => whatcode.terminal.run({ program: "echo", cwd: "../.." }));
+  placeholder("terminal.run", "run echo", "run the tests that change things");
+}
+
+async function testGit() {
+  await probe("git.read", "status", () => whatcode.git.status(),
+    (g) => (g.branch || "no branch") + ", " + g.changes.length + " change(s), ahead " + g.ahead + ", behind " + g.behind);
+  await probe("git.read", "branches", () => whatcode.git.branches(), (b) => b.length + " branch(es), current " + ((b.find((x) => x.current) || { name: "none" }).name));
+  await probe("git.read", "log", () => whatcode.git.log({ limit: 3 }), (l) => l.length + " commit(s); newest: " + (l[0] ? clip(l[0].subject, 40) : "none"));
+  await probe("git.read", "diff", () => whatcode.git.diff(), (d) => d.text.length + " characters of changes" + (d.truncated ? ", cut short" : ""));
+  await probe("git.read", "diff of what is staged", () => whatcode.git.diff({ staged: true }), (d) => d.text.length + " characters staged");
+  await expectRefusal("git.read", "log with a limit of 0", () => whatcode.git.log({ limit: 0 }), ["invalid_argument", "unavailable"]);
+  await expectRefusal("git.read", "diff with staged set to yes", () => whatcode.git.diff({ staged: /** @type {any} */ ("yes") }), ["invalid_argument", "unavailable"]);
+  await expectBlocked("git.read", "log of a path outside the project", () => whatcode.git.log({ path: "../outside" }));
+  // These are all turned away before anything is staged, committed or pushed.
+  await expectRefusal("git.write", "stage no paths", () => whatcode.git.stage([]), ["invalid_argument", "unavailable"]);
+  await expectBlocked("git.write", "stage a path outside the project", () => whatcode.git.stage(["../outside.txt"]));
+  await expectRefusal("git.write", "commit with no message", () => whatcode.git.commit("   "), ["invalid_argument", "unavailable"]);
+  await expectRefusal("git.write", "push to a remote with a bad name", () => whatcode.git.push({ remote: "bad remote" }), ["invalid_argument", "unavailable"]);
+  await expectRefusal("git.write", "push a branch with no remote", () => whatcode.git.push({ branch: "main" }), ["invalid_argument", "unavailable"]);
+  for (const name of ["stage", "commit", "push (you are asked)"]) placeholder("git.write", name, "commit a test file");
+}
+
+async function testSecrets() {
+  const key = "selftest";
+  const value = "caf\u00e9 secret";
+  const set = await probe("secrets", "set", () => whatcode.secrets.set(key, value), () => "kept one value, encrypted");
+  if (set && set.ok) {
+    await probe("secrets", "get", async () => {
+      const r = await whatcode.secrets.get(key);
+      return r.ok && r.value !== value ? wrong("internal", "the value changed on the way") : r;
+    }, () => "the same value came back");
+    await probe("secrets", "keys", async () => {
+      const r = await whatcode.secrets.keys();
+      return r.ok && r.value.indexOf(key) < 0 ? wrong("internal", "the key is not in the list") : r;
+    }, (k) => k.length + " key(s) kept");
+    await probe("secrets", "delete", async () => {
+      const r = await whatcode.secrets.delete(key);
+      return r.ok && r.value !== true ? wrong("internal", "it said there was nothing to delete") : r;
+    }, () => "deleted the value");
+  } else {
+    for (const name of ["get", "keys", "delete"]) record("secrets", name, has("secrets") ? "wait" : "denied", has("secrets") ? "needs set to work first" : "off");
+  }
+  await probe("secrets", "get a key that is not there", async () => {
+    const r = await whatcode.secrets.get("selftest-missing");
+    return r.ok && r.value !== null ? wrong("internal", "it gave something") : r;
+  }, () => "gives null");
+  await expectRefusal("secrets", "a key with a line break", () => whatcode.secrets.set("two\nlines", "x"), ["invalid_argument"]);
+  await expectRefusal("secrets", "a value that is not text", () => whatcode.secrets.set(key, /** @type {any} */ (5)), ["invalid_argument"]);
+  await expectRefusal("secrets", "a value that is too large", () => whatcode.secrets.set(key, "x".repeat(20000)), ["quota_exceeded", "invalid_argument"]);
+  await whatcode.secrets.delete(key);
+}
+
+async function testNotificationRefusals() {
+  await expectRefusal("notifications.post", "a notification with no title", () => whatcode.notifications.post({ title: "" }), ["invalid_argument", "unavailable"]);
+  await expectRefusal("notifications.post", "a title on two lines", () => whatcode.notifications.post({ title: "one\ntwo" }), ["invalid_argument", "unavailable"]);
+  await expectRefusal("notifications.post", "a key with a space", () => whatcode.notifications.post({ key: "a b", title: "x" }), ["invalid_argument", "unavailable"]);
+  placeholder("notifications.post", "post, then cancel", "run the tests that change things");
+  placeholder("clipboard.write", "writeText", "run the tests that change things");
+  placeholder("clipboard.read", "readText", "run the tests that change things");
+}
+
+// ---- the tests that change something: only when you run them, and after a question
+
+async function carefulUi() {
+  await probe("ui.panels", "toast", () => whatcode.ui.toast("Plugin Test: a short message"), () => "showed a message");
+  const pick = await probe("ui.panels", "pick", () => whatcode.ui.pick("Plugin Test: pick any one", ["One", "Two", "Three"]),
+    (v) => v === null ? "cancelled, which is a fine answer" : "you picked " + v);
+  const prompt = await probe("ui.panels", "prompt", () => whatcode.ui.prompt("Plugin Test: type anything", { hint: "or cancel" }),
+    (v) => v === null ? "cancelled, which is a fine answer" : "you typed " + v.length + " character(s)");
+  return pick && prompt;
+}
+
+async function carefulNavigate() {
+  await probe("editor.navigate", "save", () => whatcode.editor.save(), () => "saved the file being edited");
+  const file = await whatcode.editor.getActiveFile();
+  const path = file.ok ? file.value.path : null;
+  if (file.ok && path) {
+    // The file that is already open, so the screen stays as it is.
+    await probe("editor.navigate", "open the file being edited", () => whatcode.editor.open(path), () => "opened " + file.value.name);
+  } else {
+    record("editor.navigate", "open the file being edited", has("editor.navigate") ? "wait" : "denied", "needs an open file that has a path, and editor.read to see it");
+  }
+}
+
+async function carefulFiles() {
+  const text = "Plugin Test wrote this at " + new Date().toISOString() + "\n";
+  const w = await probe("fs.write", "write", () => whatcode.fs.write(PROBE_FILE, text), () => "wrote " + PROBE_FILE + " and the folder it needs");
+  if (w && w.ok) {
+    await probe("fs.read", "read back what was written", async () => {
+      const r = await whatcode.fs.read(PROBE_FILE);
+      return r.ok && r.value !== text ? wrong("internal", "the text changed on the way") : r;
+    }, () => "the same text came back");
+    await probe("fs.write", "delete a file", async () => {
+      const r = await whatcode.fs.delete(PROBE_FILE);
+      return r.ok && r.value !== true ? wrong("internal", "it said there was nothing to delete") : r;
+    }, () => "deleted the file");
+    await probe("fs.write", "delete what is not there", async () => {
+      const r = await whatcode.fs.delete(PROBE_FILE);
+      return r.ok && r.value !== false ? wrong("internal", "it said it deleted something") : r;
+    }, () => "gives false");
+    await probe("fs.write", "delete an empty folder", async () => {
+      const r = await whatcode.fs.delete(PROBE_DIR);
+      return r.ok && r.value !== true ? wrong("internal", "the folder was not there to delete") : r;
+    }, () => "deleted " + PROBE_DIR);
+  } else {
+    const off = !w || (w.error && w.error.code === "permission_denied");
+    for (const name of ["delete a file", "delete what is not there", "delete an empty folder"]) record("fs.write", name, off ? "denied" : "wait", off ? "off" : "needs write to work first");
+    record("fs.read", "read back what was written", off ? "wait" : "wait", "needs fs.write to write the file first");
+  }
+}
+
+async function carefulNet() {
+  await probe("net.fetch", "GET example.com", () => whatcode.net.fetch("https://example.com/"), (a) => "status " + a.status + ", " + a.text.length + " characters from " + a.url);
+  await probe("net.fetch", "HEAD example.com", () => whatcode.net.fetch("https://example.com/", { method: "HEAD" }), (a) => "status " + a.status + ", " + Object.keys(a.headers).length + " headers, no body: " + (a.text.length === 0));
+}
+
+async function carefulTerminal() {
+  const word = "Plugin Test ran this";
+  await probe("terminal.run", "run echo", async () => {
+    const r = await whatcode.terminal.run({ program: "echo", args: [word], timeoutMs: 15000 });
+    if (r.ok && (r.value.exit !== 0 || r.value.output.indexOf(word) < 0)) return wrong("internal", "exit " + r.value.exit + ", it printed " + clip(r.value.output, 40));
+    return r;
+  }, () => "ran echo, exit 0, and got its words back");
+}
+
+async function carefulClipboard() {
+  const before = await whatcode.clipboard.readText();
+  const sentinel = "Plugin Test clipboard " + Date.now();
+  const w = await probe("clipboard.write", "writeText", () => whatcode.clipboard.writeText(sentinel), () => "copied one test line");
+  await probe("clipboard.read", "readText", async () => {
+    const r = await whatcode.clipboard.readText();
+    return r.ok && w && w.ok && r.value !== sentinel ? wrong("internal", "read something other than what was copied") : r;
+  }, (v) => v === null ? "nothing was on the clipboard" : v.length + " characters read back");
+  // Puts back what was there, when it could be read.
+  if (w && w.ok && before.ok && before.value !== null) await whatcode.clipboard.writeText(before.value);
+  else if (w && w.ok) say("warn", "The clipboard held a test line, and what was there before could not be read to put it back.");
+}
+
+async function carefulNotifications() {
+  const posted = await probe("notifications.post", "post, then cancel", async () => {
+    const p = await whatcode.notifications.post({ key: "pt-test", title: "Plugin Test", text: "A test notification. It goes away by itself." });
+    if (!p.ok) return p;
+    return whatcode.notifications.cancel("pt-test");
+  }, () => "showed a notification, then took it away");
+  return posted;
+}
+
+async function runCareful() {
+  if (state.running) return;
+  const go = await whatcode.ui.confirm(
+    "These tests change things for a moment: a small file in a folder named " + PROBE_DIR + " that is deleted again, the clipboard (put back after), one request to example.com, one echo command, a notification, and a save of the open file. Run them?",
+    "Plugin Test: the careful tests");
+  record("ui.panels", "confirm", go.ok ? "pass" : go.error.code === "permission_denied" ? "denied" : "fail", go.ok ? (go.value ? "you said yes" : "you said no, and nothing ran") : go.error.message);
+  if (!go.ok || !go.value) {
+    flash("PT: nothing was run");
+    return markDirty();
+  }
+  state.running = true;
+  try {
+    await carefulUi();
+    await carefulNavigate();
+    await carefulFiles();
+    await carefulNet();
+    await carefulTerminal();
+    await carefulClipboard();
+    await carefulNotifications();
+  } catch (e) {
+    record("runtime", "careful tests", "fail", "threw: " + e);
+  }
+  state.running = false;
+  const t = tally();
+  say("info", "Careful tests done: " + summaryLine(t));
+  flash("PT careful tests: " + summaryLine(t));
+  await draw();
+}
+
+/** Writes a note, stages it, commits it, and offers to push. Asks before the commit and again before the push. */
+async function commitTest() {
+  const yes = await whatcode.ui.confirm(
+    "This writes " + NOTE_FILE + " in the project, stages it and makes a commit named \"Plugin Test: test commit\". To take it back: git reset --soft HEAD~1 and delete the file.",
+    "Plugin Test: commit a test file");
+  if (!yes.ok || !yes.value) {
+    record("git.write", "commit", yes.ok ? "wait" : yes.error.code === "permission_denied" ? "denied" : "fail", yes.ok ? "you said no, and nothing was done" : yes.error.message);
+    return markDirty();
+  }
+  const note = "Plugin Test made this note at " + new Date().toISOString() + "\n";
+  const w = await probe("fs.write", "write", () => whatcode.fs.write(NOTE_FILE, note), () => "wrote " + NOTE_FILE);
+  if (!w || !w.ok) {
+    record("git.write", "stage", "wait", "needs fs.write to write the note first: " + (w && w.error ? w.error.message : ""));
+    return markDirty();
+  }
+  const staged = await probe("git.write", "stage", () => whatcode.git.stage([NOTE_FILE]), () => "staged " + NOTE_FILE);
+  if (!staged || !staged.ok) return markDirty();
+  const made = await probe("git.write", "commit", () => whatcode.git.commit("Plugin Test: test commit"), () => "made a commit");
+  if (made && made.ok) {
+    await probe("git.read", "log shows the commit", async () => {
+      const l = await whatcode.git.log({ limit: 1 });
+      return l.ok && (!l.value[0] || l.value[0].subject !== "Plugin Test: test commit") ? wrong("internal", "the newest commit is not the test commit") : l;
+    }, (l) => "the newest commit is " + (l[0] ? l[0].hash.slice(0, 7) : "?"));
+    const push = await whatcode.ui.confirm("Push the test commit too? You can say no: the commit stays on this phone.", "Plugin Test: push");
+    if (push.ok && push.value) {
+      // The app asks once more before it pushes. Never forced.
+      await probe("git.write", "push (you are asked)", () => whatcode.git.push(), () => "pushed the current branch");
+    } else {
+      record("git.write", "push (you are asked)", "wait", "you did not push");
+    }
+  }
+  flash("PT commit test done");
+  markDirty();
+}
+
+/** Leaves marks on the open file, or takes them away when they are there. */
+async function toggleMarks() {
+  if (state.marksOn) {
+    const r = await whatcode.editor.undecorate("pt-demo");
+    if (r.ok) state.marksOn = false;
+    record("editor.decorate", "marks that stay", r.ok ? "pass" : r.error.code === "permission_denied" ? "denied" : "fail", r.ok ? "took the marks away" : r.error.message);
+    return flash(r.ok ? "PT took the marks away" : "PT: " + clip(r.error.message, 34));
+  }
+  /** @type {WhatCode.Decorations} */
+  const marks = {
+    gutter: [{ line: 1, kind: "info" }, { line: 2, kind: "success" }, { line: 3, kind: "warning" }, { line: 4, kind: "error" }, { line: 5, kind: "accent" }],
+    notes: [{ line: 1, text: "Plugin Test: a note after the line", kind: "accent" }],
+  };
+  const f = await whatcode.editor.getActiveFile();
+  if (f.ok && f.value.length > 0) marks.highlights = [{ start: 0, end: Math.min(12, f.value.length), kind: "info" }];
+  const r = await whatcode.editor.decorate("pt-demo", marks);
+  if (r.ok) state.marksOn = true;
+  record("editor.decorate", "marks that stay", r.ok ? "pass" : r.error.code === "permission_denied" ? "denied" : r.error.code === "unavailable" ? "wait" : "fail", r.ok ? "drew marks; run the command again to take them away" : r.error.message);
+  flash(r.ok ? "PT drew marks (run it again to remove)" : "PT: " + clip(r.error.message, 34));
 }
 
 async function testTimersAndLog() {
@@ -355,7 +716,16 @@ async function runAll() {
     await testEditorEdit();
     testEditorEvents();
     testIntercept();
+    await testNavigate();
+    await testDecorate();
     await testSettings();
+    await testFilesRead();
+    await testFilesWriteRefusals();
+    await testNetRefusals();
+    await testTerminalRefusals();
+    await testGit();
+    await testSecrets();
+    await testNotificationRefusals();
     await testStorageAndConfig();
     testDeclaredOnly();
     await testTimersAndLog();
@@ -382,6 +752,8 @@ function panelBody() {
     "Saves stepped into: " + state.counts.saves + (state.last.save ? " (last " + state.last.save + ")" : ""),
     "Edits stepped into: " + state.counts.edits + (state.last.edit ? " (last " + state.last.edit + ")" : ""),
     "Commands stepped into: " + state.counts.commands + (state.last.command ? " (last " + clip(state.last.command, 28) + ")" : ""),
+    "Suggestions asked for: " + state.counts.completions,
+    "Explanations asked for: " + state.counts.hovers + (state.last.hover ? " (last \"" + clip(state.last.hover, 20) + "\")" : ""),
     "Taps on this plugin's screens: " + state.counts.actions,
   ];
   const children = [
@@ -400,6 +772,17 @@ function panelBody() {
         { type: "button", label: "Report", action: "report", icon: "files" },
         { type: "button", label: "Widgets", action: "widgets", icon: "view_grid" },
         { type: "button", label: "Web page", action: "page", icon: "code" },
+      ],
+    },
+    { type: "divider" },
+    { type: "text", text: "Tests that change things", style: "heading" },
+    { type: "text", text: "Each asks you first. The careful tests write and delete a small file, use the clipboard, call example.com and run echo.", tone: "muted", style: "caption" },
+    {
+      type: "row",
+      children: [
+        { type: "button", label: "Careful tests", action: "careful", icon: "run", enabled: !state.running },
+        { type: "button", label: "Commit test", action: "commit", icon: "git" },
+        { type: "button", label: state.marksOn ? "Remove marks" : "Marks", action: "marks", icon: "code" },
       ],
     },
     { type: "divider" },
@@ -634,6 +1017,30 @@ async function step() {
     markDirty();
   });
   state.hooked["command.run"] = run.ok ? { ok: true } : { ok: false, denied: run.error.code === "permission_denied", message: run.error.message };
+
+  // Suggestions and explanations are questions, not actions: they come on every keystroke and every rest of a finger,
+  // so these answer fast, answer only for words that start with pt (or whatcode, for a hover), and are not saved.
+  const complete = await whatcode.hooks.on("completion.request", (event) => {
+    state.counts.completions++;
+    markDirty();
+    if (!event.prefix || event.prefix.toLowerCase().indexOf("pt") !== 0) return { items: [] };
+    return {
+      items: [
+        { label: "ptestHello", insert: "ptestHello()", detail: "Plugin Test suggestion", kind: "function" },
+        { label: "ptestValue", detail: "Plugin Test suggestion", kind: "constant" },
+      ],
+    };
+  });
+  state.hooked["completion.request"] = complete.ok ? { ok: true } : { ok: false, denied: complete.error.code === "permission_denied", message: complete.error.message };
+
+  const hover = await whatcode.hooks.on("hover.request", (event) => {
+    state.counts.hovers++;
+    state.last.hover = event.word;
+    markDirty();
+    if (!/^(pt|whatcode)/i.test(event.word || "")) return;
+    return { title: "Plugin Test", text: "You rested on \"" + clip(event.word, 30) + "\" at line " + event.line + " of " + event.file.name + "." };
+  });
+  state.hooked["hover.request"] = hover.ok ? { ok: true } : { ok: false, denied: hover.error.code === "permission_denied", message: hover.error.message };
 }
 
 function arm(mode) {
@@ -686,8 +1093,8 @@ async function upper() {
 }
 
 async function reset() {
-  state.counts = { events: {}, saves: 0, edits: 0, commands: 0, pageMessages: 0, actions: 0 };
-  state.last = { save: "", edit: "", command: "", action: "", run: "" };
+  state.counts = { events: {}, saves: 0, edits: 0, commands: 0, completions: 0, hovers: 0, pageMessages: 0, actions: 0 };
+  state.last = { save: "", edit: "", command: "", hover: "", action: "", run: "" };
   state.results = {};
   state.runs = 0;
   const keys = await whatcode.storage.keys();
@@ -713,6 +1120,9 @@ async function registerCommands() {
     "pt.widgets": () => open("widgets"),
     "pt.page": () => open("page"),
     "pt.hello": hello,
+    "pt.careful": runCareful,
+    "pt.git": commitTest,
+    "pt.marks": toggleMarks,
     "pt.insert": insertLine,
     "pt.upper": upper,
     "pt.reset": reset,
@@ -737,6 +1147,9 @@ function onAction(event) {
     case "report": return open("report");
     case "widgets": return open("widgets");
     case "page": return open("page");
+    case "careful": return runCareful();
+    case "commit": return commitTest();
+    case "marks": return toggleMarks();
     case "arm-block": return arm("block");
     case "arm-redirect": return arm("redirect");
   }

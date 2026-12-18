@@ -1,83 +1,361 @@
 {
   "id": "com.theforgottenmanofwild.plugin-test",
   "name": "Plugin Test",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api": 1,
   "main": "main.js",
-  "description": "Uses every permission WhatCode offers and reports what worked. Install it to see what a plugin can do, how the permission review looks and how a plugin appears in the list.",
+  "description": "Uses every permission WhatCode offers and reports what worked. Install it to see what a plugin can do, how the permission review looks and how a plugin appears in the list. The tests that change things only run when you ask.",
   "author": "theforgottenmanofwild",
-  "tags": ["test", "demo", "permissions", "sdk"],
-  "activation": ["onStartup"],
+  "tags": [
+    "test",
+    "demo",
+    "permissions",
+    "sdk"
+  ],
+  "activation": [
+    "onStartup"
+  ],
   "commands": [
-    { "id": "pt.runall", "title": "Plugin Test: run all tests" },
-    { "id": "pt.report", "title": "Plugin Test: open the report" },
-    { "id": "pt.widgets", "title": "Plugin Test: open the widgets screen" },
-    { "id": "pt.page", "title": "Plugin Test: open the web page" },
-    { "id": "pt.hello", "title": "Plugin Test: say hello" },
-    { "id": "pt.insert", "title": "Plugin Test: insert a test line" },
-    { "id": "pt.upper", "title": "Plugin Test: make the selection upper case" },
-    { "id": "pt.reset", "title": "Plugin Test: reset the counters and storage" }
+    {
+      "id": "pt.runall",
+      "title": "Plugin Test: run all tests"
+    },
+    {
+      "id": "pt.report",
+      "title": "Plugin Test: open the report"
+    },
+    {
+      "id": "pt.widgets",
+      "title": "Plugin Test: open the widgets screen"
+    },
+    {
+      "id": "pt.page",
+      "title": "Plugin Test: open the web page"
+    },
+    {
+      "id": "pt.hello",
+      "title": "Plugin Test: say hello"
+    },
+    {
+      "id": "pt.insert",
+      "title": "Plugin Test: insert a test line"
+    },
+    {
+      "id": "pt.upper",
+      "title": "Plugin Test: make the selection upper case"
+    },
+    {
+      "id": "pt.careful",
+      "title": "Plugin Test: run the tests that change things"
+    },
+    {
+      "id": "pt.git",
+      "title": "Plugin Test: commit a test file"
+    },
+    {
+      "id": "pt.marks",
+      "title": "Plugin Test: mark up the open file"
+    },
+    {
+      "id": "pt.reset",
+      "title": "Plugin Test: reset the counters and storage"
+    }
   ],
   "permissions": [
-    { "name": "ui.commands", "mode": "strict", "reason": "Adds the Plugin Test commands to the command palette" },
-    { "name": "ui.panels", "mode": "strict", "reason": "Shows the Plugin Test panel and its report and widget screens" },
-    { "name": "ui.webview", "mode": "slack", "reason": "Shows a small web page of its own to test the page bridge. Switched off, that screen is gone" },
-    { "name": "ui.keys", "mode": "slack", "reason": "Adds two buttons to the row of keys above the keyboard. Switched off, they are not there" },
-    { "name": "ui.status", "mode": "slack", "reason": "Shows how many tests passed in the status bar. Switched off, there is no status item" },
-    { "name": "ui.theme", "mode": "slack", "reason": "Brings one theme, Plugin Test Orchid, with an accent and syntax colors" },
-    { "name": "editor.read", "scope": "open", "mode": "slack", "reason": "Reads the file you are editing and the list of open files to test the read calls. Nothing leaves the device" },
-    { "name": "editor.edit", "scope": "active", "mode": "slack", "reason": "Moves the selection back to where it was, and edits the open file only when you run the insert or upper case commands" },
-    { "name": "editor.events", "scope": "open", "mode": "slack", "reason": "Counts the editor events it is told about, to test all fourteen of them. It keeps counts, not text" },
-    { "name": "editor.intercept", "mode": "slack", "reason": "Steps into saves and edits to count them. It never cancels or changes one" },
-    { "name": "app.override", "mode": "slack", "reason": "Steps into commands to count them. It stops or replaces one only when you tap Block or Redirect in the panel" },
-    { "name": "settings.read", "scope": "app", "mode": "slack", "reason": "Reads the app's settings to test the read call. It sends them nowhere" },
-    { "name": "settings.write", "scope": "app", "mode": "slack", "reason": "Writes one setting back with the value it already has, which changes nothing, to test the write call" },
-    { "name": "fs.read", "scope": "project", "mode": "slack", "reason": "Declared to show how a file permission looks in the review. Version 1 of the API has no call that uses it yet" },
-    { "name": "fs.write", "scope": "project", "mode": "slack", "reason": "Declared to show how a file permission looks in the review. Version 1 of the API has no call that uses it yet" },
-    { "name": "terminal.run", "scope": ["echo"], "mode": "slack", "reason": "Declared to show a strong permission in the review, limited to echo. Version 1 of the API has no call that uses it yet" },
-    { "name": "net.fetch", "scope": ["example.com"], "mode": "slack", "reason": "Declared to show a strong permission in the review, limited to example.com. Version 1 of the API has no call that uses it yet" },
-    { "name": "config.snippets", "mode": "slack", "reason": "Brings one snippet: type ptest and press Tab" },
-    { "name": "config.tasks", "mode": "slack", "reason": "Brings two tasks that only run echo, to show how tasks appear in the Run panel" },
-    { "name": "config.lsp", "mode": "slack", "reason": "Brings a language server for a language that does not exist, so it never starts. It is there to show the review" }
+    {
+      "name": "ui.commands",
+      "mode": "strict",
+      "reason": "Adds the Plugin Test commands to the command palette"
+    },
+    {
+      "name": "ui.panels",
+      "mode": "strict",
+      "reason": "Shows the Plugin Test panel and its report and widget screens"
+    },
+    {
+      "name": "ui.webview",
+      "mode": "slack",
+      "reason": "Shows a small web page of its own to test the page bridge. Switched off, that screen is gone"
+    },
+    {
+      "name": "ui.keys",
+      "mode": "slack",
+      "reason": "Adds two buttons to the row of keys above the keyboard. Switched off, they are not there"
+    },
+    {
+      "name": "ui.status",
+      "mode": "slack",
+      "reason": "Shows how many tests passed in the status bar. Switched off, there is no status item"
+    },
+    {
+      "name": "ui.theme",
+      "mode": "slack",
+      "reason": "Brings one theme, Plugin Test Orchid, with an accent and syntax colors"
+    },
+    {
+      "name": "editor.read",
+      "scope": "open",
+      "mode": "slack",
+      "reason": "Reads the file you are editing and the list of open files to test the read calls. Nothing leaves the device"
+    },
+    {
+      "name": "editor.edit",
+      "scope": "active",
+      "mode": "slack",
+      "reason": "Moves the selection back to where it was, and edits the open file only when you run the insert or upper case commands"
+    },
+    {
+      "name": "editor.events",
+      "scope": "open",
+      "mode": "slack",
+      "reason": "Counts the editor events it is told about, to test all fourteen of them. It keeps counts, not text"
+    },
+    {
+      "name": "editor.intercept",
+      "mode": "slack",
+      "reason": "Steps into saves and edits to count them. It never cancels or changes one"
+    },
+    {
+      "name": "editor.navigate",
+      "mode": "slack",
+      "reason": "Puts the cursor back where it already is, tries to open files that should be refused, and saves the open file when you run the careful tests"
+    },
+    {
+      "name": "editor.decorate",
+      "scope": "active",
+      "mode": "slack",
+      "reason": "Draws a mark and a note on the file you are editing, then takes them away. The mark command leaves them until you run it again"
+    },
+    {
+      "name": "editor.complete",
+      "scope": [
+        "javascript",
+        "markdown"
+      ],
+      "mode": "slack",
+      "reason": "Offers two suggestions when a word starts with pt, and explains words that start with pt or whatcode, in JavaScript and Markdown files only. It keeps counts, not text"
+    },
+    {
+      "name": "app.override",
+      "mode": "slack",
+      "reason": "Steps into commands to count them. It stops or replaces one only when you tap Block or Redirect in the panel"
+    },
+    {
+      "name": "settings.read",
+      "scope": "app",
+      "mode": "slack",
+      "reason": "Reads the app's settings to test the read call. It sends them nowhere"
+    },
+    {
+      "name": "settings.write",
+      "scope": "app",
+      "mode": "slack",
+      "reason": "Writes one setting back with the value it already has, which changes nothing, to test the write call"
+    },
+    {
+      "name": "fs.read",
+      "scope": "project",
+      "mode": "slack",
+      "reason": "Lists the project's folder and reads one small file to test the read calls. It reports names and sizes, not contents"
+    },
+    {
+      "name": "fs.write",
+      "scope": "project",
+      "mode": "slack",
+      "reason": "Writes, reads back and deletes a tiny file in a folder named .plugin-test-probe, only when you run the careful tests or the commit test"
+    },
+    {
+      "name": "terminal.run",
+      "scope": [
+        "echo"
+      ],
+      "mode": "slack",
+      "reason": "Runs echo once, only when you run the careful tests, and you are shown the whole command first. Limited to echo"
+    },
+    {
+      "name": "net.fetch",
+      "scope": [
+        "example.com"
+      ],
+      "mode": "slack",
+      "reason": "Makes one request to example.com, only when you run the careful tests. Limited to example.com"
+    },
+    {
+      "name": "clipboard.read",
+      "mode": "slack",
+      "reason": "Reads the clipboard once, only when you run the careful tests, to check what it copied. It reports the length, not the text"
+    },
+    {
+      "name": "clipboard.write",
+      "mode": "slack",
+      "reason": "Copies one test line, only when you run the careful tests, and puts back what was there when it can"
+    },
+    {
+      "name": "git.read",
+      "mode": "slack",
+      "reason": "Reads the status, branches, history and changes of the open project to test the read calls. It reports counts, not contents"
+    },
+    {
+      "name": "git.write",
+      "scope": "push",
+      "mode": "slack",
+      "reason": "Stages and commits one test file, and can push it, only when you run Plugin Test: commit a test file. You are asked before the commit and again before the push"
+    },
+    {
+      "name": "secrets",
+      "mode": "slack",
+      "reason": "Keeps one test value in its encrypted store, reads it back and deletes it"
+    },
+    {
+      "name": "notifications.post",
+      "mode": "slack",
+      "reason": "Shows one test notification when you run the careful tests, then takes it away"
+    },
+    {
+      "name": "config.snippets",
+      "mode": "slack",
+      "reason": "Brings one snippet: type ptest and press Tab"
+    },
+    {
+      "name": "config.tasks",
+      "mode": "slack",
+      "reason": "Brings two tasks that only run echo, to show how tasks appear in the Run panel"
+    },
+    {
+      "name": "config.lsp",
+      "mode": "slack",
+      "reason": "Brings a language server for a language that does not exist, so it never starts. It is there to show the review"
+    }
   ],
   "contributes": {
     "themes": [
       {
         "id": "orchid",
         "name": "Plugin Test Orchid",
-        "accent": { "light": "#7B3FBF", "dark": "#C79BFF" },
+        "accent": {
+          "light": "#7B3FBF",
+          "dark": "#C79BFF"
+        },
         "syntax": {
-          "light": { "keyword": "#7B3FBF", "string": "#B0388A", "comment": "#6B7F6B", "function": "#1F6FB5", "number": "#B5651D", "type": "#1B8A83" },
-          "dark": { "keyword": "#C79BFF", "string": "#FF9DD2", "comment": "#8FA98F", "function": "#7CC0FF", "number": "#FFB86B", "type": "#6FE0D6" }
+          "light": {
+            "keyword": "#7B3FBF",
+            "string": "#B0388A",
+            "comment": "#6B7F6B",
+            "function": "#1F6FB5",
+            "number": "#B5651D",
+            "type": "#1B8A83"
+          },
+          "dark": {
+            "keyword": "#C79BFF",
+            "string": "#FF9DD2",
+            "comment": "#8FA98F",
+            "function": "#7CC0FF",
+            "number": "#FFB86B",
+            "type": "#6FE0D6"
+          }
         }
       }
     ],
     "snippets": [
-      { "prefix": "ptest", "name": "Plugin Test line", "body": "// Plugin Test: this line came from a snippet" }
+      {
+        "prefix": "ptest",
+        "name": "Plugin Test line",
+        "body": "// Plugin Test: this line came from a snippet"
+      }
     ],
     "tasks": [
-      { "name": "Plugin Test: echo in the terminal", "command": "echo \"Plugin Test task ran\"", "run": "terminal" },
-      { "name": "Plugin Test: echo in the background", "command": "echo \"Plugin Test background task ran\"", "run": "background" }
+      {
+        "name": "Plugin Test: echo in the terminal",
+        "command": "echo \"Plugin Test task ran\"",
+        "run": "terminal"
+      },
+      {
+        "name": "Plugin Test: echo in the background",
+        "command": "echo \"Plugin Test background task ran\"",
+        "run": "background"
+      }
     ],
     "servers": [
       {
         "id": "never-starts",
         "name": "Plugin Test Server",
-        "languages": ["Plugin Test Language"],
-        "rootMarkers": ["plugin-test.marker"],
-        "command": ["plugin-test-ls", "--stdio"],
+        "languages": [
+          "Plugin Test Language"
+        ],
+        "rootMarkers": [
+          "plugin-test.marker"
+        ],
+        "command": [
+          "plugin-test-ls",
+          "--stdio"
+        ],
         "description": "Never starts, because no file has the language Plugin Test Language."
       }
     ]
   },
   "settings": [
-    { "key": "greeting", "type": "text", "title": "Greeting", "description": "The first word of the line the hello command writes.", "maxLength": 40, "default": "Hello" },
-    { "key": "runOnStartup", "type": "boolean", "title": "Run the tests when it starts", "description": "Runs every test once each time the plugin starts.", "default": true },
-    { "key": "showStatus", "type": "boolean", "title": "Show the status item", "description": "Needs ui.status.", "default": true },
-    { "key": "showKeys", "type": "boolean", "title": "Show the key row buttons", "description": "Needs ui.keys.", "default": true },
-    { "key": "refreshSeconds", "type": "number", "title": "Run the tests again every", "description": "Seconds between runs. 0 runs them only when you ask.", "min": 0, "max": 600, "default": 0 },
-    { "key": "verbosity", "type": "choice", "title": "Log detail", "description": "How much the plugin writes to its log.", "options": [ { "value": "quiet", "label": "Quiet" }, { "value": "normal", "label": "Normal" }, { "value": "chatty", "label": "Chatty" } ], "default": "normal" }
+    {
+      "key": "greeting",
+      "type": "text",
+      "title": "Greeting",
+      "description": "The first word of the line the hello command writes.",
+      "maxLength": 40,
+      "default": "Hello"
+    },
+    {
+      "key": "runOnStartup",
+      "type": "boolean",
+      "title": "Run the tests when it starts",
+      "description": "Runs every test once each time the plugin starts.",
+      "default": true
+    },
+    {
+      "key": "showStatus",
+      "type": "boolean",
+      "title": "Show the status item",
+      "description": "Needs ui.status.",
+      "default": true
+    },
+    {
+      "key": "showKeys",
+      "type": "boolean",
+      "title": "Show the key row buttons",
+      "description": "Needs ui.keys.",
+      "default": true
+    },
+    {
+      "key": "refreshSeconds",
+      "type": "number",
+      "title": "Run the tests again every",
+      "description": "Seconds between runs. 0 runs them only when you ask.",
+      "min": 0,
+      "max": 600,
+      "default": 0
+    },
+    {
+      "key": "verbosity",
+      "type": "choice",
+      "title": "Log detail",
+      "description": "How much the plugin writes to its log.",
+      "options": [
+        {
+          "value": "quiet",
+          "label": "Quiet"
+        },
+        {
+          "value": "normal",
+          "label": "Normal"
+        },
+        {
+          "value": "chatty",
+          "label": "Chatty"
+        }
+      ],
+      "default": "normal"
+    }
   ],
   "autoUpdate": true,
-  "source": { "kind": "release" }
+  "source": {
+    "kind": "release"
+  }
 }

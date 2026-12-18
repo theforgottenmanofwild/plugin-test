@@ -23,10 +23,19 @@ declare namespace WhatCode {
     | "editor.edit"
     | "editor.events"
     | "editor.intercept"
+    | "editor.navigate"
+    | "editor.decorate"
+    | "editor.complete"
     | "fs.read"
     | "fs.write"
     | "terminal.run"
     | "net.fetch"
+    | "clipboard.read"
+    | "clipboard.write"
+    | "git.read"
+    | "git.write"
+    | "secrets"
+    | "notifications.post"
     | "ui.commands"
     | "ui.panels"
     | "ui.webview"
@@ -260,6 +269,48 @@ declare namespace WhatCode {
     "file.save": SaveHookEvent;
     "text.edit": EditHookEvent;
     "command.run": CommandHookEvent;
+    "completion.request": CompletionRequestEvent;
+    "hover.request": HoverRequestEvent;
+  }
+
+  /** What a function is told when the person types a word: where, the word so far, and the line when the plugin may read the file. Needs "editor.complete" for the file's language. */
+  interface CompletionRequestEvent {
+    file: FileRef;
+    version: number;
+    offset: number;
+    line: number;
+    column: number;
+    /** The letters of the word that ends at the cursor. */
+    prefix: string;
+    /** The character that was typed to bring the list up, such as ".", or null. */
+    trigger: string | null;
+    /** The line of the cursor; only for a plugin that holds "editor.read". */
+    lineText?: string;
+  }
+
+  /** What a function is told when the person rests a finger or pointer on a word. */
+  interface HoverRequestEvent {
+    file: FileRef;
+    version: number;
+    offset: number;
+    line: number;
+    column: number;
+    /** The word at the place, or "". */
+    word: string;
+    /** The line; only for a plugin that holds "editor.read". */
+    lineText?: string;
+  }
+
+  type CompletionKind =
+    | "text" | "method" | "function" | "constructor" | "field" | "variable" | "class" | "interface" | "module"
+    | "property" | "keyword" | "snippet" | "constant" | "struct" | "enum" | "type";
+
+  /** One suggestion: what is shown, what is put in the text (the label when left out), a short note, and its kind. */
+  interface CompletionItem {
+    label: string;
+    insert?: string;
+    detail?: string;
+    kind?: CompletionKind;
   }
 
   type HookName = keyof HookEventMap;
@@ -285,6 +336,8 @@ declare namespace WhatCode {
     "file.save": HookCancel | HookEdits;
     "text.edit": HookCancel | HookEdits;
     "command.run": HookCancel | HookCommand;
+    "completion.request": { items: CompletionItem[] };
+    "hover.request": { text: string; title?: string };
   }
 
   type HookHandler<N extends HookName> = (event: HookEventMap[N]) => HookAnswers[N] | void | Promise<HookAnswers[N] | void>;
@@ -531,6 +584,156 @@ declare namespace WhatCode {
 
   type ConfigValues = { [key: string]: ConfigValue };
 
+  // ---------------------------------------------------------------- files and the internet
+
+  interface FolderEntry {
+    name: string;
+    type: "file" | "folder" | "link";
+    size: number;
+  }
+
+  /**
+   * The files of the open project. A path is relative to its folder. Links that lead outside it and Git's own folder
+   * are refused, and Termux and server folders cannot be reached.
+   */
+  interface FsApi {
+    /** The text of a UTF-8 file of at most 1 MB. Needs "fs.read". */
+    read(path: string): Promise<Result<string>>;
+    /** What is in a folder (the project's own without a path). Needs "fs.read". */
+    list(path?: string): Promise<Result<FolderEntry[]>>;
+    /** Makes or replaces a file, and the folders it needs. Needs "fs.write". */
+    write(path: string, text: string): Promise<Result<null>>;
+    /** Deletes a file, a link or an empty folder; false when there was nothing. Needs "fs.write". */
+    delete(path: string): Promise<Result<boolean>>;
+  }
+
+  interface FetchOptions {
+    method?: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE";
+    headers?: { [name: string]: string };
+    body?: string;
+  }
+
+  interface FetchAnswer {
+    status: number;
+    /** Names are in lower case. */
+    headers: { [name: string]: string };
+    /** The body read as UTF-8, at most 1 MB. */
+    text: string;
+    /** Where the answer came from after redirects. */
+    url: string;
+  }
+
+  interface NetApi {
+    /**
+     * An https request to a site that plugin.json lists; every redirect is checked too, and headers are dropped when
+     * it leads to another site. Needs "net.fetch".
+     */
+    fetch(url: string, options?: FetchOptions): Promise<Result<FetchAnswer>>;
+  }
+
+  interface RunOptions {
+    /** The name of a program on the list in plugin.json, with no folder. */
+    program: string;
+    /** Each is one word of the command; no shell reads them. */
+    args?: string[];
+    /** A folder inside the project, to run in. The project's own folder when left out. */
+    cwd?: string;
+    /** From 1000 to 600000; 60000 when left out. */
+    timeoutMs?: number;
+  }
+
+  interface RunAnswer {
+    /** Null when it was stopped for taking too long. */
+    exit: number | null;
+    /** What it printed, errors included, at most 64 KB. */
+    output: string;
+    truncated: boolean;
+    timedOut: boolean;
+  }
+
+  /**
+   * Programs in the terminal environment. Needs "terminal.run". The person sees the whole command and must allow it
+   * every time; the environment is the terminal's own and cannot be changed from here. One command at a time.
+   */
+  interface TerminalApi {
+    run(options: RunOptions): Promise<Result<RunAnswer>>;
+  }
+
+  /** Plain text on the clipboard. */
+  interface ClipboardApi {
+    /** Null when nothing was copied. Only while WhatCode is in front. Needs "clipboard.read". */
+    readText(): Promise<Result<string | null>>;
+    /** Needs "clipboard.write". */
+    writeText(text: string): Promise<Result<null>>;
+  }
+
+  interface GitChange {
+    path: string;
+    /** The letter of the staged change and of the change not staged, as `git status` gives them. */
+    index: string;
+    work: string;
+    untracked: boolean;
+    conflict: boolean;
+  }
+
+  interface GitStatus {
+    branch: string | null;
+    upstream: string | null;
+    ahead: number;
+    behind: number;
+    changes: GitChange[];
+    truncated: boolean;
+  }
+
+  interface GitBranch {
+    name: string;
+    remote: boolean;
+    current: boolean;
+    sha: string;
+    upstream: string | null;
+    ahead: number;
+    behind: number;
+  }
+
+  interface GitCommit {
+    hash: string;
+    author: string;
+    email: string;
+    /** Seconds since 1970. */
+    time: number;
+    subject: string;
+  }
+
+  /**
+   * The repository whose top is the open project. Reading needs "git.read". Staging and committing need "git.write";
+   * pushing needs it with the scope "push", and the person is asked every time.
+   */
+  interface GitApi {
+    status(): Promise<Result<GitStatus>>;
+    branches(): Promise<Result<GitBranch[]>>;
+    log(options?: { limit?: number; path?: string }): Promise<Result<GitCommit[]>>;
+    diff(options?: { path?: string; staged?: boolean }): Promise<Result<{ text: string; truncated: boolean }>>;
+    stage(paths: string[]): Promise<Result<null>>;
+    commit(message: string): Promise<Result<null>>;
+    /** Never forced, and no login of the person's is handed over. */
+    push(options?: { remote?: string; branch?: string }): Promise<Result<null>>;
+  }
+
+  /** The plugin's own secrets, encrypted on the device and left out of backups. Needs "secrets". */
+  interface SecretsApi {
+    get(key: string): Promise<Result<string | null>>;
+    set(key: string, value: string): Promise<Result<null>>;
+    delete(key: string): Promise<Result<boolean>>;
+    keys(): Promise<Result<string[]>>;
+  }
+
+  /** Needs "notifications.post". */
+  interface NotificationsApi {
+    /** Shows a notification, or replaces the one with the same key. */
+    post(notification: { key?: string; title: string; text?: string }): Promise<Result<null>>;
+    cancel(key?: string): Promise<Result<null>>;
+  }
+
   // ---------------------------------------------------------------- the API
 
   interface PermissionsApi {
@@ -541,6 +744,16 @@ declare namespace WhatCode {
   interface CommandsApi {
     /** Gives the app the function that runs when the command is chosen. The command must be listed in plugin.json. Needs "ui.commands". */
     register(id: string, handler: () => void | Promise<void>): Promise<Result<null>>;
+  }
+
+  /** The colours a mark can have; the app chooses the shade. */
+  type DecorationKind = "info" | "success" | "warning" | "error" | "accent";
+
+  /** What a plugin draws: colour behind text (offsets, as in edits), a mark beside the line number, a short note after a line (lines from 1). */
+  interface Decorations {
+    highlights?: { start: number; end: number; kind?: DecorationKind }[];
+    gutter?: { line: number; kind?: DecorationKind }[];
+    notes?: { line: number; text: string; kind?: DecorationKind }[];
   }
 
   interface EditorApi {
@@ -556,6 +769,16 @@ declare namespace WhatCode {
     /** Makes the edits as one undo step. With options.version it is refused with "stale" if the file changed since. Needs "editor.edit". */
     edit(edits: TextEdit[], options?: FileOptions): Promise<Result<EditDone>>;
     replaceSelection(text: string, options?: FileOptions): Promise<Result<EditDone>>;
+    /** Shows a file of the open project, by its path from the project's folder, with the cursor at the line and column (from 1). Needs "editor.navigate". */
+    open(path: string, options?: { line?: number; column?: number }): Promise<Result<null>>;
+    /** Puts the cursor of the file being edited at the line and column (from 1). Needs "editor.navigate". */
+    goToLine(line: number, column?: number): Promise<Result<null>>;
+    /** Saves the file being edited as the person's own save does; plugins that step into saves are asked first. Needs "editor.navigate". */
+    save(): Promise<Result<null>>;
+    /** Draws marks on the file being edited (or options.file) under a key of the plugin's own; the same key again replaces them. Needs "editor.decorate". */
+    decorate(key: string, marks: Decorations, options?: FileOptions): Promise<Result<null>>;
+    /** Takes away what was drawn under the key, or everything the plugin drew on the file when no key is given. */
+    undecorate(key?: string, options?: FileOptions): Promise<Result<null>>;
     /** Calls the listener each time the event happens. Needs "editor.events". Ask at the top of the main script, so that the event that started the plugin is not missed. */
     on<N extends EditorEventName>(name: N, listener: EditorListener<N>): Promise<Result<null>>;
     /** Stops calling the listener, or every listener of the event when none is given. */
@@ -566,6 +789,7 @@ declare namespace WhatCode {
     /**
      * Calls the function before the action happens, and uses what it returns. "file.save" and "text.edit" need
      * "editor.intercept", "command.run" needs "app.override". A function that does not answer in time is passed over.
+     * "completion.request" and "hover.request" need "editor.complete" and are questions: every answer that comes in time is used.
      */
     on<N extends HookName>(name: N, handler: HookHandler<N>): Promise<Result<null>>;
     off(name: HookName): Promise<Result<null>>;
@@ -584,6 +808,14 @@ declare namespace WhatCode {
     removeKey(id: string): Promise<Result<null>>;
     setStatus(spec: StatusSpec): Promise<Result<null>>;
     removeStatus(id: string): Promise<Result<null>>;
+    /** A short message under the plugin's name. Needs "ui.panels". */
+    toast(text: string): Promise<Result<null>>;
+    /** True when the person tapped OK. Needs "ui.panels"; one question of a plugin is open at a time. */
+    confirm(message: string, title?: string): Promise<Result<boolean>>;
+    /** What was typed, or null when cancelled. Needs "ui.panels". */
+    prompt(title: string, options?: { value?: string; hint?: string }): Promise<Result<string | null>>;
+    /** The item that was tapped, or null when cancelled. Needs "ui.panels". */
+    pick(title: string, items: string[]): Promise<Result<string | null>>;
     /** Calls the function when the person taps a button, key or item, or presses Done in a field. Setting it again replaces it. */
     onAction(handler: ((event: UiAction) => void | Promise<void>) | null): void;
     /** Calls the function when the page of a screen sends a message. */
@@ -647,6 +879,13 @@ declare namespace WhatCode {
     readonly editor: EditorApi;
     readonly hooks: HooksApi;
     readonly ui: UiApi;
+    readonly fs: FsApi;
+    readonly net: NetApi;
+    readonly terminal: TerminalApi;
+    readonly clipboard: ClipboardApi;
+    readonly git: GitApi;
+    readonly secrets: SecretsApi;
+    readonly notifications: NotificationsApi;
     readonly storage: StorageApi;
     readonly config: ConfigApi;
     readonly settings: SettingsApi;
