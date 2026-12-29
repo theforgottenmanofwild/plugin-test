@@ -32,3 +32,4 @@ Sounds and recording (`audio`), reading and drawing over screens (`ui.screens`),
 ## Load it from a folder
 
 Use WhatCode's developer option to load a plugin from a folder and pick this one.
+whatcode-verify-9cf4c1d54198049e2b52ac3786519535de818c7e373b9509fc694b5ced6655ec
