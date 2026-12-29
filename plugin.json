@@ -1,7 +1,7 @@
 {
   "id": "com.theforgottenmanofwild.plugin-test",
   "name": "Plugin Test",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "api": 1,
   "main": "main.js",
   "description": "Uses every permission WhatCode offers and reports what worked. Install it to see what a plugin can do, how the permission review looks and how a plugin appears in the list. The tests that change things only run when you ask.",

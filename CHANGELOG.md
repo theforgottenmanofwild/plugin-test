@@ -2,7 +2,7 @@
 
 All notable changes to Plugin Test, the [WhatCode](https://github.com/WhatCode-Foundation/WhatCode) plugin that tries every permission of plugin API 1 and reports what worked.
 
-## Unreleased
+## 0.3.0 (2026-12-29)
 
 Matches plugin SDK 0.8.0, 33 permissions in all.
 
