@@ -36,6 +36,10 @@ declare namespace WhatCode {
     | "git.write"
     | "secrets"
     | "notifications.post"
+    | "audio.play"
+    | "audio.record"
+    | "ui.screens"
+    | "assistant.extend"
     | "ui.commands"
     | "ui.panels"
     | "ui.webview"
@@ -346,6 +350,7 @@ declare namespace WhatCode {
 
   /** The icons of the app. */
   type IconName =
+    | "spark"
     | "previous"
     | "next"
     | "close"
@@ -376,6 +381,8 @@ declare namespace WhatCode {
     | "git"
     | "commands"
     | "plugins"
+    | "api"
+    | "schema"
     | "plus"
     | "view_detailed"
     | "view_compact"
@@ -384,7 +391,14 @@ declare namespace WhatCode {
     | "sort_name"
     | "sort_size"
     | "sort_date"
-    | "sort_desc";
+    | "sort_desc"
+    | "more_vert"
+    | "back"
+    | "chevron_right"
+    | "chevron_down"
+    | "bookmark"
+    | "bookmark_next"
+    | "bookmark_previous";
 
   /** How strongly something is drawn. The colors are the app's own; a plugin never names one. */
   type Tone = "default" | "muted" | "accent" | "danger" | "success";
@@ -406,6 +420,7 @@ declare namespace WhatCode {
     | UiSwitch
     | UiChoice
     | UiList
+    | UiTree
     | UiProgress
     | UiDivider
     | UiSpacer;
@@ -498,6 +513,25 @@ declare namespace WhatCode {
   interface UiList {
     type: "list";
     items: UiListItem[];
+  }
+
+  interface UiTreeNode {
+    /** Names the entry in onAction and keeps it open or closed when the screen is drawn again. Its place in the tree when left out. Every entry of a tree needs a different one. */
+    id?: string;
+    title: string;
+    subtitle?: string;
+    icon?: IconName;
+    /** Told to onAction (with the entry's id as `item`) when the entry is tapped. An entry with children and no action opens and closes when tapped; with one, only its arrow does. */
+    action?: string;
+    /** Whether the children show at first. The person's own opening and closing wins after that. */
+    expanded?: boolean;
+    children?: UiTreeNode[];
+  }
+
+  /** A list whose entries hold other entries, which the person opens and closes: files, symbols, results. Up to 8 levels deep; every entry counts as a piece of the screen. */
+  interface UiTree {
+    type: "tree";
+    nodes: UiTreeNode[];
   }
 
   /** A bar. [value] is from 0 to 1, or left out when it is not known how far it is. */
@@ -734,6 +768,49 @@ declare namespace WhatCode {
     cancel(key?: string): Promise<Result<null>>;
   }
 
+  /** Needs "audio.play". A plugin can make 30 sounds a minute. */
+  interface AudioApi {
+    /** Reads up to 1000 characters aloud with the phone's voice, in place of what was being said. */
+    speak(text: string): Promise<Result<null>>;
+    /** Plays a short sound. */
+    tone(name: "success" | "error" | "notice"): Promise<Result<null>>;
+    /** Stops what this plugin is saying. */
+    stop(): Promise<Result<null>>;
+    /** Plays a sound file of the project. Also needs "fs.read". */
+    play(path: string): Promise<Result<null>>;
+    /** Records the microphone to an .m4a file (60 seconds unless said, at most 300). Needs "audio.record" and "fs.write". */
+    record(path: string, options?: { maxSeconds?: number }): Promise<Result<null>>;
+    /** Ends the recording and finishes the file. Needs "audio.record". */
+    stopRecording(): Promise<Result<null>>;
+  }
+
+  /** Needs "ui.screens". Settings, plugin, account and update screens cannot be reached. */
+  interface ScreensApi {
+    /** What the screen in front shows, and its name. */
+    read(): Promise<Result<{ screen: string; elements: { number: number; role: string; label: string }[] }>>;
+    /** Presses an element that read() listed. */
+    press(number: number): Promise<Result<null>>;
+    /** Puts text into a text field that read() listed. */
+    type(number: number, text: string): Promise<Result<null>>;
+    /** Draws on one screen (by the name read() gives) or on all ("*"). Its actions reach ui.onAction. */
+    set(spec: { id: string; screen?: string; place?: "top" | "bottom" | "cover"; body: UiNode }): Promise<Result<null>>;
+    /** Takes away what set() drew. */
+    remove(id: string): Promise<Result<null>>;
+  }
+
+  /** Needs "assistant.extend". Up to 10 tools and 10 skills, while the plugin runs. Names are a to z, 0 to 9 and _. */
+  interface AssistantApi {
+    /** The person is asked before every run. The arguments arrive as text, and what you return is shown to the assistant. */
+    addTool(
+      tool: { name: string; description: string; args?: Record<string, string> },
+      handler: (args: Record<string, string>) => unknown,
+    ): Promise<Result<null>>;
+    /** Guidance of up to 8000 characters that the assistant opens when a request matches the description. */
+    addSkill(skill: { name: string; description: string; text: string }): Promise<Result<null>>;
+    /** Takes away the tool and the skill of that name. */
+    remove(name: string): Promise<Result<null>>;
+  }
+
   // ---------------------------------------------------------------- the API
 
   interface PermissionsApi {
@@ -845,13 +922,35 @@ declare namespace WhatCode {
     onChange(handler: ((values: ConfigValues) => void | Promise<void>) | null): void;
   }
 
-  /** The app's settings, by the sections a settings backup has. */
+  /** The sections of the app's settings. A settings permission can list the ones it needs as its scope, instead of "app". */
+  type SettingsSection =
+    | "appearance"
+    | "editor"
+    | "tweaks"
+    | "autosave"
+    | "large_files"
+    | "keys"
+    | "explorer_view"
+    | "explorer"
+    | "explorer_apk"
+    | "snippets"
+    | "lsp"
+    | "remote_dev"
+    | "remote"
+    | "terminal"
+    | "updates"
+    | "hosting"
+    | "assistant"
+    | "settings_sync"
+    | "git" | "themes";
+
+  /** The app's settings, by the sections a settings backup has. Only the sections in the permission's scope are reached. */
   interface SettingsApi {
     /** What was changed, by section and key. Anything that is not there is at its default. Needs "settings.read". */
     list(): Promise<Result<{ [section: string]: ConfigValues }>>;
-    get(section: string, key: string): Promise<Result<ConfigValue | null>>;
+    get(section: SettingsSection | (string & {}), key: string): Promise<Result<ConfigValue | null>>;
     /** A value of null puts the setting back to its default. Needs "settings.write". */
-    set(section: string, key: string, value: ConfigValue | null): Promise<Result<null>>;
+    set(section: SettingsSection | (string & {}), key: string, value: ConfigValue | null): Promise<Result<null>>;
   }
 
   interface LogApi {
@@ -870,6 +969,19 @@ declare namespace WhatCode {
   }
 
   /** Everything a plugin can reach. */
+  /** A tool of the app, such as "editor" or "git", or a plugin's screen as "plugin:<plugin id>". */
+  interface ToolState {
+    id: string;
+    on: boolean;
+  }
+
+  interface ToolsApi {
+    /** Every tool and plugin screen, in the person's order. */
+    list(): Promise<Result<ToolState[]>>;
+    /** fn(tools) when one is switched on or off, or moved. Setting it again replaces the function. */
+    onChange(fn: (tools: ToolState[]) => void): void;
+  }
+
   interface Api {
     /** The version of the API that this app speaks. */
     readonly api: 1;
@@ -886,10 +998,45 @@ declare namespace WhatCode {
     readonly git: GitApi;
     readonly secrets: SecretsApi;
     readonly notifications: NotificationsApi;
+    readonly audio: AudioApi;
+    readonly screens: ScreensApi;
+    readonly assistant: AssistantApi;
     readonly storage: StorageApi;
     readonly config: ConfigApi;
+    readonly tools: ToolsApi;
     readonly settings: SettingsApi;
     readonly log: LogApi;
+  }
+
+  // ------------------------------------------------------------------ themes (contributes.themes and theme files)
+
+  /** A color written as #RRGGBB. */
+  type HexColor = string;
+
+  type ThemeColorName =
+    | "background" | "surface" | "raised" | "rail" | "editor" | "code"
+    | "key" | "keyPressed" | "outline" | "text" | "muted" | "status";
+
+  type SyntaxRoleName =
+    | "keyword" | "control" | "type" | "function" | "constant" | "property"
+    | "string" | "number" | "comment" | "regex" | "selector";
+
+  type ThemeColors = Partial<Record<ThemeColorName, HexColor>>;
+  type SyntaxColors = Partial<Record<SyntaxRoleName, HexColor>>;
+
+  /** One theme, as in contributes.themes in plugin.json and in a theme file. It needs at least one color. */
+  interface Theme {
+    id: string;
+    name: string;
+    accent?: HexColor | { light?: HexColor; dark?: HexColor };
+    /** Colors of the screens. Always split, since a light background does not suit the dark theme. */
+    colors?: { light?: ThemeColors; dark?: ThemeColors };
+    syntax?: SyntaxColors | { light?: SyntaxColors; dark?: SyntaxColors };
+  }
+
+  /** A file that the app's Your themes page imports and exports. */
+  interface ThemeFile {
+    themes: Theme[];
   }
 }
 

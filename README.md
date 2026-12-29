@@ -1,6 +1,6 @@
 # Plugin Test
 
-A [WhatCode](https://github.com/theforgottenmanofwild/WhatCode) plugin that declares every permission of plugin API 1 (all 29) and reports what worked. Use it to see the permission review, the plugin's page and the plugin list, and to check that each call of the API does what its types say.
+A [WhatCode](https://github.com/WhatCode-Foundation/WhatCode) plugin that declares every permission of plugin API 1 (all 33) and reports what worked. Use it to see the permission review, the plugin's page and the plugin list, and to check that each call of the API does what its types say.
 
 ## What to try
 
@@ -25,9 +25,9 @@ These change something for a moment, and each asks you first.
 - **Plugin Test: mark up the open file** leaves marks and a note on the file until you run it again.
 - **Plugin Test: insert a test line** and **make the selection upper case** change the open file, and undo takes them back.
 
-## Version 0.2.0
+## Matches plugin SDK 0.8.0
 
-Matches plugin SDK 0.2.0: the editor calls that open files, go to a line, save, mark up files and offer completions and hover explanations, the files of the project (`fs`), the internet (`net`), the terminal, the clipboard, Git, secrets and notifications. The `whatcode.d.ts` here is the SDK's own.
+Sounds and recording (`audio`), reading and drawing over screens (`ui.screens`), a tool and a skill for the assistant, the list of tools, a screen of its own in that list, a setup page, trees and theme colors. The `whatcode.d.ts` here is the SDK's own.
 
 ## Load it from a folder
 

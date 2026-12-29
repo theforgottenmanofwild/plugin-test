@@ -1,6 +1,15 @@
 # Changelog
 
-All notable changes to Plugin Test, the [WhatCode](https://github.com/theforgottenmanofwild/WhatCode) plugin that tries every permission of plugin API 1 and reports what worked.
+All notable changes to Plugin Test, the [WhatCode](https://github.com/WhatCode-Foundation/WhatCode) plugin that tries every permission of plugin API 1 and reports what worked.
+
+## Unreleased
+
+Matches plugin SDK 0.8.0, 33 permissions in all.
+
+- **New permissions declared and tested**: `audio.play`, `audio.record`, `ui.screens` and `assistant.extend`
+- **A screen of its own** in the list of tools, with Overview and Results pages, and a **setup page**
+- **Tools**: lists which tools are on and counts changes
+- A tree and the newer icons on the Widgets screen, and screen colors in the theme
 
 ## 0.2.0 (2026-12-18)
 

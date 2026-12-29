@@ -225,6 +225,26 @@
       "name": "config.lsp",
       "mode": "slack",
       "reason": "Brings a language server for a language that does not exist, so it never starts. It is there to show the review"
+    },
+    {
+      "name": "audio.play",
+      "mode": "slack",
+      "reason": "Plays a sound and reads two words aloud, only when you run the careful tests"
+    },
+    {
+      "name": "audio.record",
+      "mode": "slack",
+      "reason": "Records about a second from the microphone and deletes the file, only when you run the careful tests"
+    },
+    {
+      "name": "ui.screens",
+      "mode": "slack",
+      "reason": "Reads how much is on the screen in front, and draws one line over the editor that it takes away at once"
+    },
+    {
+      "name": "assistant.extend",
+      "mode": "slack",
+      "reason": "Adds one tool that repeats a word, and one skill, to the assistant"
     }
   ],
   "contributes": {
@@ -252,6 +272,16 @@
             "function": "#7CC0FF",
             "number": "#FFB86B",
             "type": "#6FE0D6"
+          }
+        },
+        "colors": {
+          "light": {
+            "background": "#FBF8FF",
+            "surface": "#F3ECFB"
+          },
+          "dark": {
+            "background": "#16121C",
+            "surface": "#201A29"
           }
         }
       }
@@ -357,5 +387,29 @@
   "autoUpdate": true,
   "source": {
     "kind": "release"
+  },
+  "alters": [
+    "editor"
+  ],
+  "screen": {
+    "title": "Plugin Test",
+    "pages": [
+      {
+        "id": "overview",
+        "title": "Overview"
+      },
+      {
+        "id": "results",
+        "title": "Results"
+      }
+    ]
+  },
+  "setup": {
+    "title": "Plugin Test setup",
+    "settings": [
+      "greeting",
+      "runOnStartup",
+      "showStatus"
+    ]
   }
 }

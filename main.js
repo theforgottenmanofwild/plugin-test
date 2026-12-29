@@ -19,13 +19,14 @@ const PERMISSIONS = [
   "editor.read", "editor.edit", "editor.events", "editor.intercept", "editor.navigate", "editor.decorate", "editor.complete",
   "app.override", "settings.read", "settings.write", "fs.read", "fs.write", "terminal.run", "net.fetch",
   "clipboard.read", "clipboard.write", "git.read", "git.write", "secrets", "notifications.post",
-  "config.snippets", "config.tasks", "config.lsp",
+  "config.snippets", "config.tasks", "config.lsp", "audio.play", "audio.record", "ui.screens", "assistant.extend",
 ];
 
 /** The folder and the file the careful tests write in, and the note the commit test commits. */
 const PROBE_DIR = ".plugin-test-probe";
 const PROBE_FILE = PROBE_DIR + "/probe.txt";
 const NOTE_FILE = ".plugin-test-note.txt";
+const SOUND_FILE = ".plugin-test-probe.m4a";
 
 const EVENTS = [
   "file.opened", "file.closed", "file.activated", "file.saved", "file.renamed", "text.changed", "cursor.moved",
@@ -37,7 +38,8 @@ const ICONS = [
   "previous", "next", "close", "settings", "replace", "replace_all", "up", "down", "tab", "find", "undo", "redo", "save",
   "move_up", "move_down", "copy_down", "delete_line", "match", "expand", "wrap_tag", "menu", "files", "folder", "file",
   "code", "terminal", "run", "git", "commands", "plugins", "plus", "view_detailed", "view_compact", "view_grid", "hidden",
-  "sort_name", "sort_size", "sort_date", "sort_desc",
+  "sort_name", "sort_size", "sort_date", "sort_desc", "more_vert", "back", "chevron_right", "chevron_down", "bookmark",
+  "bookmark_next", "bookmark_previous", "spark", "api", "schema",
 ];
 
 const TONES = ["default", "muted", "accent", "danger", "success"];
@@ -50,7 +52,7 @@ const TONE = { pass: "success", fail: "danger", denied: "muted", wait: "accent",
 const state = {
   /** "permission|test name" -> { perm, name, status, detail } */
   results: {},
-  counts: { events: {}, saves: 0, edits: 0, commands: 0, completions: 0, hovers: 0, pageMessages: 0, actions: 0 },
+  counts: { events: {}, saves: 0, edits: 0, commands: 0, completions: 0, hovers: 0, pageMessages: 0, actions: 0, toolChanges: 0, toolRuns: 0 },
   last: { save: "", edit: "", command: "", hover: "", action: "", run: "" },
   subscribed: {},
   hooked: {},
@@ -367,6 +369,7 @@ function testDeclaredOnly() {
     ["config.snippets", "a snippet", "type ptest and press Tab in the editor"],
     ["config.tasks", "two tasks", "they are in the Run panel"],
     ["config.lsp", "a language server", "Plugin Test Server is in the language server settings, and never starts"],
+    ["ui.panels", "a setup page", "Plugin Test setup is offered after install and when setup is run again"],
   ];
   for (const [perm, what, where] of contributes) {
     record(perm, "brings " + what, has(perm) ? "info" : "denied", has(perm) ? "check by eye: " + where : "switched off, so " + what + " is not offered");
@@ -511,6 +514,60 @@ async function testNotificationRefusals() {
   placeholder("clipboard.read", "readText", "run the tests that change things");
 }
 
+// ---- tools, screens, sounds and the assistant
+
+async function testTools() {
+  // No permission needed.
+  await probe("tools", "list", () => whatcode.tools.list(),
+    (list) => list.filter((t) => t.on).length + " of " + list.length + " tools and plugin screens are on");
+}
+
+async function testScreens() {
+  // Reads whatever screen is in front, and reports only how much is on it. Some screens are closed to plugins.
+  await probe("ui.screens", "read", () => whatcode.screens.read(), (v) => v.screen + ": " + v.elements.length + " things on it");
+  // Draws over the editor and takes it away at once. "editor" is what plugin.json lists under "alters".
+  await probe("ui.screens", "set, then remove", async () => {
+    const d = await whatcode.screens.set({ id: "pt-overlay", screen: "editor", place: "bottom", body: { type: "text", text: "Plugin Test" } });
+    if (!d.ok) return d;
+    return whatcode.screens.remove("pt-overlay");
+  }, () => "drew a line over the editor, then took it away");
+  await expectRefusal("ui.screens", "a screen not listed under alters", () => whatcode.screens.set({ id: "pt-overlay", screen: "terminal", body: { type: "text", text: "x" } }), ["invalid_argument"]);
+  await expectBlocked("ui.screens", "press a number that is not there", () => whatcode.screens.press(2147483000));
+  await expectBlocked("ui.screens", "type into a number that is not there", () => whatcode.screens.type(2147483000, "x"));
+}
+
+async function testAudioRefusals() {
+  await expectRefusal("audio.play", "a sound that does not exist", () => whatcode.audio.tone(/** @type {any} */ ("bang")), ["invalid_argument", "unavailable"]);
+  await expectRefusal("audio.play", "read out nothing", () => whatcode.audio.speak("   "), ["invalid_argument", "unavailable"]);
+  await expectRefusal("audio.play", "read out too much", () => whatcode.audio.speak("x".repeat(2000)), ["invalid_argument", "unavailable"]);
+  await expectBlocked("audio.play", "play a file outside the project", () => whatcode.audio.play("../outside.m4a"));
+  await expectBlocked("audio.record", "record outside the project", () => whatcode.audio.record("../outside.m4a", { maxSeconds: 1 }));
+  for (const name of ["tone", "speak", "play a file"]) placeholder("audio.play", name, "run the tests that change things");
+  placeholder("audio.record", "record, then stop", "run the tests that change things");
+}
+
+/** The tool and the skill stay while the plugin runs, so you can ask the assistant to use them. */
+async function testAssistant() {
+  await probe("assistant.extend", "addTool", () => whatcode.assistant.addTool(
+    { name: "pt_echo", description: "Plugin Test: repeats a word back", args: { word: "The word to repeat" } },
+    (args) => {
+      state.counts.toolRuns++;
+      record("assistant.extend", "the assistant ran the tool", "pass", "ran " + state.counts.toolRuns + " time(s)");
+      markDirty();
+      return "Plugin Test heard: " + clip(args.word || "", 100);
+    }), () => "added pt_echo; ask the assistant to use it");
+  await probe("assistant.extend", "addSkill", () => whatcode.assistant.addSkill(
+    { name: "pt_skill", description: "When asked about Plugin Test", text: "Plugin Test is a plugin that tries every permission. Use the pt_echo tool to repeat a word." }),
+    () => "added pt_skill");
+  await probe("assistant.extend", "remove", async () => {
+    const a = await whatcode.assistant.addSkill({ name: "pt_temp", description: "Removed at once", text: "Nothing." });
+    if (!a.ok) return a;
+    return whatcode.assistant.remove("pt_temp");
+  }, () => "added a second skill and took it away");
+  await expectRefusal("assistant.extend", "a tool name with a space", () => whatcode.assistant.addTool({ name: "not allowed", description: "x" }, () => ""), ["invalid_argument", "unavailable"]);
+  await expectRefusal("assistant.extend", "a skill with no text", () => whatcode.assistant.addSkill({ name: "pt_empty", description: "x", text: "" }), ["invalid_argument", "unavailable"]);
+}
+
 // ---- the tests that change something: only when you run them, and after a question
 
 async function carefulUi() {
@@ -597,10 +654,35 @@ async function carefulNotifications() {
   return posted;
 }
 
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function carefulAudio() {
+  await probe("audio.play", "tone", () => whatcode.audio.tone("notice"), () => "played the notice sound");
+  await probe("audio.play", "speak", () => whatcode.audio.speak("Plugin Test"), () => "read two words aloud");
+  await wait(1500);
+  await whatcode.audio.stop();
+  const made = await probe("audio.record", "record, then stop", async () => {
+    const r = await whatcode.audio.record(SOUND_FILE, { maxSeconds: 3 });
+    if (!r.ok) return r;
+    await wait(1500);
+    return whatcode.audio.stopRecording();
+  }, () => "recorded a moment of sound");
+  if (made && made.ok) {
+    await probe("audio.play", "play a file", () => whatcode.audio.play(SOUND_FILE), () => "played the recording");
+    await wait(2000);
+    await whatcode.audio.stop();
+    await whatcode.fs.delete(SOUND_FILE);
+  } else {
+    record("audio.play", "play a file", has("audio.play") ? "wait" : "denied", has("audio.play") ? "needs a recording first" : "off");
+  }
+}
+
 async function runCareful() {
   if (state.running) return;
   const go = await whatcode.ui.confirm(
-    "These tests change things for a moment: a small file in a folder named " + PROBE_DIR + " that is deleted again, the clipboard (put back after), one request to example.com, one echo command, a notification, and a save of the open file. Run them?",
+    "These tests change things for a moment: a small file in a folder named " + PROBE_DIR + " that is deleted again, the clipboard (put back after), one request to example.com, one echo command, a notification, a save of the open file, a sound, two words read aloud, and a short microphone recording that is deleted again. Run them?",
     "Plugin Test: the careful tests");
   record("ui.panels", "confirm", go.ok ? "pass" : go.error.code === "permission_denied" ? "denied" : "fail", go.ok ? (go.value ? "you said yes" : "you said no, and nothing ran") : go.error.message);
   if (!go.ok || !go.value) {
@@ -616,6 +698,7 @@ async function runCareful() {
     await carefulTerminal();
     await carefulClipboard();
     await carefulNotifications();
+    await carefulAudio();
   } catch (e) {
     record("runtime", "careful tests", "fail", "threw: " + e);
   }
@@ -726,6 +809,10 @@ async function runAll() {
     await testGit();
     await testSecrets();
     await testNotificationRefusals();
+    await testTools();
+    await testScreens();
+    await testAudioRefusals();
+    await testAssistant();
     await testStorageAndConfig();
     testDeclaredOnly();
     await testTimersAndLog();
@@ -755,6 +842,8 @@ function panelBody() {
     "Suggestions asked for: " + state.counts.completions,
     "Explanations asked for: " + state.counts.hovers + (state.last.hover ? " (last \"" + clip(state.last.hover, 20) + "\")" : ""),
     "Taps on this plugin's screens: " + state.counts.actions,
+    "Changes to the tool list: " + state.counts.toolChanges,
+    "Assistant tool runs: " + state.counts.toolRuns,
   ];
   const children = [
     {
@@ -837,7 +926,7 @@ function reportBody() {
       type: "card",
       gap: 4,
       children: [
-        { type: "row", gap: 8, children: [{ type: "text", text: MARK[worst] + " " + perm, style: "heading", tone: TONE[worst] }] },
+        { type: "text", text: MARK[worst] + " " + perm, style: "heading", tone: TONE[worst] },
         {
           type: "list",
           items: rows.map((r, i) => ({ id: perm + i, title: MARK[r.status] + " " + r.name, subtitle: clip(r.detail, 160) })),
@@ -850,6 +939,13 @@ function reportBody() {
 
 async function showReport() {
   return whatcode.ui.setScreen({ id: "report", title: "Plugin Test report", body: reportBody() });
+}
+
+/** The screen that plugin.json lists under "screen": each page is a screen with the page's id. */
+async function showToolScreen() {
+  const a = await whatcode.ui.setScreen({ id: "overview", title: "Overview", body: panelBody() });
+  if (!a.ok) return a;
+  return whatcode.ui.setScreen({ id: "results", title: "Results", body: reportBody() });
 }
 
 /** One of every piece that a screen can be made of, with the answers shown under it. */
@@ -875,7 +971,9 @@ function widgetsBody() {
         { type: "row", gap: 4, children: ICONS.slice(8, 16).map((icon) => ({ type: "icon", icon, label: icon })) },
         { type: "row", gap: 4, children: ICONS.slice(16, 24).map((icon) => ({ type: "icon", icon, label: icon })) },
         { type: "row", gap: 4, children: ICONS.slice(24, 32).map((icon) => ({ type: "icon", icon, label: icon })) },
-        { type: "row", gap: 4, children: ICONS.slice(32).map((icon) => ({ type: "icon", icon, label: icon })) },
+        { type: "row", gap: 4, children: ICONS.slice(32, 40).map((icon) => ({ type: "icon", icon, label: icon })) },
+        { type: "row", gap: 4, children: ICONS.slice(40, 48).map((icon) => ({ type: "icon", icon, label: icon })) },
+        { type: "row", gap: 4, children: ICONS.slice(48).map((icon) => ({ type: "icon", icon, label: icon })) },
       ] },
       { type: "card", children: [
         { type: "text", text: "Buttons", style: "heading" },
@@ -901,6 +999,12 @@ function widgetsBody() {
         { id: "one", title: "A list item with an icon", subtitle: "It tells the plugin its id", icon: "file", action: "w-item" },
         { id: "two", title: "Another one", subtitle: "Tap it", icon: "folder", action: "w-item" },
         { id: "three", title: "One that does nothing", subtitle: "It has no action" },
+      ] },
+      { type: "tree", nodes: [
+        { id: "t-root", title: "A tree that opens and closes", icon: "folder", expanded: true, children: [
+          { id: "t-leaf", title: "A leaf to tap", icon: "file", action: "w-tree" },
+          { id: "t-branch", title: "A branch", icon: "folder", children: [{ id: "t-deep", title: "Deeper", icon: "file", action: "w-tree" }] },
+        ] },
       ] },
       { type: "divider" },
       { type: "spacer", size: 8 },
@@ -958,6 +1062,7 @@ function markDirty() {
 async function draw() {
   await showPanel();
   await showStatus();
+  await probe("ui.panels", "own screen in the tool list", () => showToolScreen(), () => "drew both pages; open Plugin Test in the list of tools");
 }
 
 function flash(text) {
@@ -1093,7 +1198,7 @@ async function upper() {
 }
 
 async function reset() {
-  state.counts = { events: {}, saves: 0, edits: 0, commands: 0, completions: 0, hovers: 0, pageMessages: 0, actions: 0 };
+  state.counts = { events: {}, saves: 0, edits: 0, commands: 0, completions: 0, hovers: 0, pageMessages: 0, actions: 0, toolChanges: 0, toolRuns: 0 };
   state.last = { save: "", edit: "", command: "", hover: "", action: "", run: "" };
   state.results = {};
   state.runs = 0;
@@ -1216,9 +1321,13 @@ async function main() {
   whatcode.config.onChange(onSettings);
 
   await registerCommands();
-  await showPanel();
+  whatcode.tools.onChange((tools) => {
+    state.counts.toolChanges++;
+    record("tools", "onChange", "pass", "told of " + tools.filter((t) => t.on).length + " tools that are on");
+    markDirty();
+  });
   await showKeys();
-  await showStatus();
+  await draw();
   schedule();
 
   say("info", "Plugin Test " + whatcode.plugin.version + " started. api " + whatcode.api + ".");
