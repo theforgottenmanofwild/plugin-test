@@ -1,7 +1,7 @@
 {
   "id": "com.theforgottenmanofwild.plugin-test",
   "name": "Plugin Test",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "api": 1,
   "main": "main.js",
   "description": "Uses every permission WhatCode offers and reports what worked. Install it to see what a plugin can do, how the permission review looks and how a plugin appears in the list. The tests that change things only run when you ask.",
@@ -248,6 +248,9 @@
     }
   ],
   "contributes": {
+    "icons": {
+      "info": { "path": "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 11v6M12 7v1", "stroke": true }
+    },
     "themes": [
       {
         "id": "orchid",

@@ -2,6 +2,13 @@
 
 All notable changes to Plugin Test, the [WhatCode](https://github.com/WhatCode-Foundation/WhatCode) plugin that tries every permission of plugin API 1 and reports what worked.
 
+## 0.4.0 (2026-12-30)
+
+Matches plugin SDK 0.9.0.
+
+- **New icons** on the Widgets screen: `copy`, `cut`, `trash`, `rename`, `info`, `share`, `compress` and `eye`
+- **Plugin icons**: replaces the app’s `info` icon while the plugin is on
+
 ## 0.3.0 (2026-12-29)
 
 Matches plugin SDK 0.8.0, 33 permissions in all.

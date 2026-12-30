@@ -398,7 +398,15 @@ declare namespace WhatCode {
     | "chevron_down"
     | "bookmark"
     | "bookmark_next"
-    | "bookmark_previous";
+    | "bookmark_previous"
+    | "copy"
+    | "cut"
+    | "trash"
+    | "rename"
+    | "info"
+    | "share"
+    | "compress"
+    | "eye";
 
   /** How strongly something is drawn. The colors are the app's own; a plugin never names one. */
   type Tone = "default" | "muted" | "accent" | "danger" | "success";

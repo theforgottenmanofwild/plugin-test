@@ -25,9 +25,9 @@ These change something for a moment, and each asks you first.
 - **Plugin Test: mark up the open file** leaves marks and a note on the file until you run it again.
 - **Plugin Test: insert a test line** and **make the selection upper case** change the open file, and undo takes them back.
 
-## Matches plugin SDK 0.8.0
+## Matches plugin SDK 0.9.0
 
-Sounds and recording (`audio`), reading and drawing over screens (`ui.screens`), a tool and a skill for the assistant, the list of tools, a screen of its own in that list, a setup page, trees and theme colors. The `whatcode.d.ts` here is the SDK's own.
+Sounds and recording (`audio`), reading and drawing over screens (`ui.screens`), a tool and a skill for the assistant, the list of tools, a screen of its own in that list, a setup page, trees, theme colors and a replacement for the app’s `info` icon. The `whatcode.d.ts` here is the SDK's own.
 
 ## Load it from a folder
 

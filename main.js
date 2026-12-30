@@ -40,6 +40,7 @@ const ICONS = [
   "code", "terminal", "run", "git", "commands", "plugins", "plus", "view_detailed", "view_compact", "view_grid", "hidden",
   "sort_name", "sort_size", "sort_date", "sort_desc", "more_vert", "back", "chevron_right", "chevron_down", "bookmark",
   "bookmark_next", "bookmark_previous", "spark", "api", "schema",
+  "copy", "cut", "trash", "rename", "info", "share", "compress", "eye",
 ];
 
 const TONES = ["default", "muted", "accent", "danger", "success"];
@@ -973,7 +974,8 @@ function widgetsBody() {
         { type: "row", gap: 4, children: ICONS.slice(24, 32).map((icon) => ({ type: "icon", icon, label: icon })) },
         { type: "row", gap: 4, children: ICONS.slice(32, 40).map((icon) => ({ type: "icon", icon, label: icon })) },
         { type: "row", gap: 4, children: ICONS.slice(40, 48).map((icon) => ({ type: "icon", icon, label: icon })) },
-        { type: "row", gap: 4, children: ICONS.slice(48).map((icon) => ({ type: "icon", icon, label: icon })) },
+        { type: "row", gap: 4, children: ICONS.slice(48, 56).map((icon) => ({ type: "icon", icon, label: icon })) },
+        { type: "row", gap: 4, children: ICONS.slice(56).map((icon) => ({ type: "icon", icon, label: icon })) },
       ] },
       { type: "card", children: [
         { type: "text", text: "Buttons", style: "heading" },

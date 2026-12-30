@@ -29,7 +29,7 @@ The guides are part of the WhatCode documentation:
 
 ## Versions
 
-The package version follows what the definitions cover, not the app's version. A new call gets its types in a new release, so update the package to use it; see the [changelog](CHANGELOG.md) for what each release added. The current release is 0.8.0, which adds the list of tools, and describes a plugin's own screen and setup page.
+The package version follows what the definitions cover, not the app's version. A new call gets its types in a new release, so update the package to use it; see the [changelog](CHANGELOG.md) for what each release added. The current release is 0.9.0, which adds eight icon names.
 
 ## License
 

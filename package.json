@@ -1,5 +1,5 @@
 {
   "dependencies": {
-    "whatcode-plugin-sdk": "^0.8.0"
+    "whatcode-plugin-sdk": "^0.9.0"
   }
 }
